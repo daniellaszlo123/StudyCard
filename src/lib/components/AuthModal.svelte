@@ -237,27 +237,34 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(15, 23, 42, 0.65);
-    backdrop-filter: blur(6px);
+    background-color: rgba(7, 11, 20, 0.58);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     display: flex;
     justify-content: center;
     align-items: center;
-    z-index: 1000;
+    z-index: 1100;
     padding: 16px;
+    animation: fadeIn 0.2s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
 
   .modal-content {
-    background-color: var(--bg-secondary);
+    background: var(--bg-solid);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
     width: 100%;
-    max-width: 450px;
+    max-width: 440px;
     max-height: 90vh;
     overflow-y: auto;
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-card), inset 0 1px 0 var(--border-highlight);
     padding: 32px;
     position: relative;
-    animation: modalScale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    animation: modalScale 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
   @keyframes modalScale {
@@ -288,29 +295,33 @@
 
   .auth-tabs {
     display: flex;
-    border-bottom: 2px solid var(--border-color);
+    background: var(--bg-tertiary);
+    padding: 4px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
     margin-bottom: 20px;
+    gap: 4px;
   }
 
   .tab-btn {
     flex: 1;
     background: none;
     border: none;
-    padding: 12px;
+    padding: 10px 12px;
     font-family: inherit;
-    font-size: 16px;
+    font-size: 14px;
     font-weight: 600;
     color: var(--text-muted);
     cursor: pointer;
     transition: var(--transition-smooth);
-    border-bottom: 2px solid transparent;
-    margin-bottom: -2px;
+    border-radius: var(--radius-full);
     outline: none;
   }
 
   .tab-btn.active {
-    color: var(--primary);
-    border-bottom-color: var(--primary);
+    background: var(--primary-gradient);
+    color: #ffffff;
+    box-shadow: 0 4px 12px -2px rgba(99, 102, 241, 0.4);
   }
 
   .auth-error {

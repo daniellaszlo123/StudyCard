@@ -110,13 +110,18 @@
     <!-- STEP 2: RUNNING EXAM -->
     {:else if examStarted && !isFinished && activeCard}
       <!-- Header info -->
-      <div style="align-self: flex-start; width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+      <div style="align-self: flex-start; width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
         <button class="btn btn-secondary" onclick={handleExitExam}>
           🚪 {i18n.t('exitExam')}
         </button>
         <span class="progress-text">
           {i18n.t('cardProgress', { current: String(currentIndex + 1), total: String(examCards.length) })}
         </span>
+      </div>
+
+      <!-- Animated Progress Bar -->
+      <div class="study-progress-track">
+        <div class="study-progress-fill" style="width: {((currentIndex + 1) / examCards.length) * 100}%"></div>
       </div>
 
       <!-- The Exam Flashcard -->

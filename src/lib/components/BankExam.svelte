@@ -173,13 +173,18 @@
     <!-- EXAM IN PROGRESS -->
     {#if examStarted && !isFinished && activeQuestion}
       <!-- Header info -->
-      <div style="align-self: flex-start; width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+      <div style="align-self: flex-start; width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
         <button class="btn btn-secondary" onclick={handleExitExam}>
           🚪 {i18n.t('exitExam')}
         </button>
         <span class="progress-text">
           {i18n.t('cardProgress', { current: String(currentIndex + 1), total: String(examQuestions.length) })}
         </span>
+      </div>
+
+      <!-- Animated Progress Bar -->
+      <div class="study-progress-track">
+        <div class="study-progress-fill" style="width: {((currentIndex + 1) / examQuestions.length) * 100}%"></div>
       </div>
 
       <!-- Question Panel -->
@@ -312,19 +317,21 @@
 
 <style>
   .question-panel {
-    background-color: var(--bg-secondary);
+    background: var(--bg-secondary);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
     padding: 32px 24px;
     width: 100%;
     max-width: 600px;
     text-align: center;
-    box-shadow: var(--shadow-sm);
+    box-shadow: var(--shadow-md), inset 0 1px 0 var(--border-highlight);
   }
 
   .question-text {
     font-size: 20px;
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1.5;
     word-break: break-word;
     color: var(--text-primary);
@@ -336,14 +343,16 @@
     gap: 12px;
     width: 100%;
     max-width: 600px;
-    margin: 24px 0;
+    margin: 22px 0;
   }
 
   .choice-btn {
-    background-color: var(--bg-secondary);
-    border: 2px solid var(--border-color);
+    background: var(--bg-secondary);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1.5px solid var(--border-color);
     border-radius: var(--radius-md);
-    padding: 16px 20px;
+    padding: 15px 18px;
     font-family: inherit;
     font-size: 15px;
     font-weight: 500;
@@ -356,17 +365,18 @@
     align-items: center;
     width: 100%;
     outline: none;
+    box-shadow: var(--shadow-sm), inset 0 1px 0 var(--border-highlight);
   }
 
   .choice-btn:hover:not(:disabled) {
     border-color: var(--primary);
-    background-color: var(--bg-tertiary);
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-sm);
+    background: var(--primary-light);
+    transform: translateX(4px);
+    box-shadow: var(--shadow-md);
   }
 
   .choice-btn:active:not(:disabled) {
-    transform: translateY(0);
+    transform: translateX(2px) scale(0.99);
   }
 
   .choice-btn:disabled {
@@ -378,6 +388,7 @@
     background-color: var(--danger-light);
     color: var(--danger);
     font-weight: 600;
+    box-shadow: 0 6px 18px -4px rgba(239, 68, 68, 0.25);
   }
 
   .choice-btn.correct {
@@ -385,6 +396,7 @@
     background-color: var(--success-light);
     color: var(--success);
     font-weight: 600;
+    box-shadow: 0 6px 18px -4px rgba(16, 185, 129, 0.28);
   }
 
   .choice-badge {

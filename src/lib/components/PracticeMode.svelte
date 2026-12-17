@@ -92,10 +92,15 @@
 
     <h2 style="margin-bottom: 8px;">{deck.name}</h2>
     
-    <div style="margin-bottom: 24px;">
+    <div style="margin-bottom: 18px;">
       <button class="btn btn-secondary" onclick={shuffleSession}>
         🔀 {i18n.t('shuffle')}
       </button>
+    </div>
+
+    <!-- Animated Progress Bar -->
+    <div class="study-progress-track">
+      <div class="study-progress-fill" style="width: {((currentIndex + 1) / cards.length) * 100}%"></div>
     </div>
 
     <!-- The Flashcard -->

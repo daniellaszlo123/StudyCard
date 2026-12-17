@@ -163,13 +163,13 @@
     border: 1px solid var(--border-color);
     gap: 4px;
   }
-  
+
   .mode-btn {
     background: none;
     border: none;
-    padding: 8px 16px;
+    padding: 7px 16px;
     font-family: inherit;
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 600;
     color: var(--text-secondary);
     cursor: pointer;
@@ -179,11 +179,15 @@
     align-items: center;
     gap: 6px;
   }
-  
+
+  .mode-btn:hover:not(.active) {
+    color: var(--text-primary);
+  }
+
   .mode-btn.active {
-    background-color: var(--bg-secondary);
-    color: var(--primary);
-    box-shadow: var(--shadow-sm);
+    background: var(--primary-gradient);
+    color: #ffffff;
+    box-shadow: 0 4px 12px -2px rgba(99, 102, 241, 0.4);
   }
 
   @media (max-width: 768px) {
