@@ -3,7 +3,6 @@
   import { i18n } from '../i18n.svelte';
   import { bankStore } from '../bankStorage.svelte';
   import { toastStore } from '../toast.svelte';
-  import { supabaseService } from '../supabase.svelte';
 
   // Props
   let { onSelectBank } = $props<{
@@ -40,7 +39,8 @@
         skipEmptyLines: true,
         delimiter: isTxt ? ';' : '',
         quoteChar: '',
-        complete: async (results) => {
+        complete: (results) => {
+          target.value = '';
           const rows = results.data as string[][];
           if (rows.length === 0) {
             toastStore.show(i18n.t('importError'), 'error');
@@ -88,8 +88,11 @@
 
                 // Safe check: make sure correct answer exists in the choices list
                 const correctTrimmed = correctAnswer.toLowerCase().trim();
-                const found = choices.some(c => c.toLowerCase().trim() === correctTrimmed);
-                if (!found && choices.length > 0) {
+                const matchedChoice = choices.find(c => c.toLowerCase().trim() === correctTrimmed);
+                let normalizedCorrect = correctAnswer;
+                if (matchedChoice) {
+                  normalizedCorrect = matchedChoice;
+                } else if (choices.length > 0) {
                   // Add it if it's missing from the choices to prevent a broken question UI
                   choices.push(correctAnswer);
                 }
@@ -99,7 +102,7 @@
                     id: 'q-' + Math.random().toString(36).substring(2, 9) + '-' + i,
                     question: questionText,
                     choices,
-                    correctAnswer: correctAnswer
+                    correctAnswer: normalizedCorrect
                   });
                 }
               }
@@ -116,13 +119,11 @@
           const bank = bankStore.createBank(bankName, questions);
           toastStore.show(i18n.t('importSuccess') + ` (${questions.length} ${i18n.t('questionsCount')})`, 'success');
 
-          // Reset file input
-          target.value = '';
-
           // Navigate directly to the bank
           onSelectBank(bank.id);
         },
         error: (err: any) => {
+          target.value = '';
           console.error(err);
           toastStore.show(i18n.t('importError'), 'error');
         }

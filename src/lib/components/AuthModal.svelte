@@ -37,7 +37,8 @@
         if (res.error) {
           errorMessage = res.error;
         } else {
-          await supabaseService.pull();
+          username = '';
+          password = '';
           toastStore.show(i18n.t('syncSuccess'), 'success');
           onClose();
         }
@@ -50,15 +51,10 @@
             errorMessage = res.error;
           }
         } else {
-          // Supabase signup works: attempt immediate login since auto-confirm is enabled in project
-          const loginRes = await supabaseService.signIn(username, password);
-          if (loginRes.error) {
-            errorMessage = loginRes.error;
-          } else {
-            await supabaseService.pull();
-            toastStore.show(i18n.t('syncSuccess'), 'success');
-            onClose();
-          }
+          username = '';
+          password = '';
+          toastStore.show(i18n.t('syncSuccess'), 'success');
+          onClose();
         }
       }
     } catch (err: any) {
@@ -68,8 +64,11 @@
     }
   }
 
-  function handleLogout() {
-    supabaseService.signOut();
+  async function handleLogout() {
+    username = '';
+    password = '';
+    errorMessage = '';
+    await supabaseService.signOut();
     onClose();
   }
 
@@ -352,16 +351,6 @@
   .sync-btn {
     width: 100%;
     padding: 14px;
-  }
-
-
-
-  .advanced-overrides {
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-sm);
-    padding: 12px;
-    background-color: var(--bg-primary);
-    margin-top: 12px;
   }
 
   .sync-spinner-wrapper {

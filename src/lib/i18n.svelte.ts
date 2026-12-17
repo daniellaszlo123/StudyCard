@@ -22,7 +22,7 @@ export const i18n = {
     let text = dict[key] || en[key] || String(key);
     if (params) {
       Object.entries(params).forEach(([k, v]) => {
-        text = text.replace(`{${k}}`, v);
+        text = text.replaceAll(`{${k}}`, v);
       });
     }
     return text;

@@ -54,6 +54,17 @@
 
   // Keyboard navigation support
   function handleKeyDown(e: KeyboardEvent) {
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
       toggleFlip();
@@ -143,5 +154,13 @@
     <p style="font-size: 12px; color: var(--text-muted); margin-top: 32px; text-align: center; max-width: 350px;">
       {i18n.t('keyboardTip')}
     </p>
+  </div>
+{:else}
+  <div class="empty-state" style="margin-top: 24px;">
+    <div class="empty-state-icon">📭</div>
+    <p>{i18n.t('emptyDeck')}</p>
+    <button class="btn btn-secondary" style="margin-top: 16px;" onclick={onGoBack}>
+      ⬅️ {i18n.t('backButton')}
+    </button>
   </div>
 {/if}

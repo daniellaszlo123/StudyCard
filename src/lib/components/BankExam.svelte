@@ -13,8 +13,8 @@
     onGoBack: () => void;
   }>();
 
-  // Find bank
-  const bank = bankStore.banks.find(b => b.id === bankId);
+  // Find bank reactively
+  let bank = $derived(bankStore.banks.find(b => b.id === bankId));
 
   // Exam session states
   let examStarted = $state(false);
@@ -32,9 +32,10 @@
   let percentage = $derived(examQuestions.length > 0 ? Math.round((correctCount / examQuestions.length) * 100) : 0);
 
   function startExam() {
-    if (!bank) return;
+    if (!bank || bank.questions.length === 0) return;
 
-    const limit = Math.max(1, Math.min(count, bank.questions.length));
+    const requested = Number.isFinite(count) && count >= 1 ? Math.floor(count) : 10;
+    const limit = Math.max(1, Math.min(requested, bank.questions.length));
     let chosenQuestions: Question[] = [];
 
     if (mode === 'difficult') {
@@ -195,7 +196,7 @@
       <div class="choices-list">
         {#each activeQuestion.choices as choice, idx}
           {@const isSelected = selectedChoice === choice}
-          {@const isCorrectChoice = choice === activeQuestion.correctAnswer}
+          {@const isCorrectChoice = choice.trim().toLowerCase() === activeQuestion.correctAnswer.trim().toLowerCase()}
           {@const btnClass = selectedChoice !== null 
             ? (isCorrectChoice ? 'correct' : (isSelected ? 'selected-incorrect' : ''))
             : ''}
@@ -298,6 +299,14 @@
         </div>
       </div>
     {/if}
+  </div>
+{:else}
+  <div class="empty-state" style="margin-top: 24px;">
+    <div class="empty-state-icon">📭</div>
+    <p>{i18n.t('noBanks')}</p>
+    <button class="btn btn-secondary" style="margin-top: 16px;" onclick={onGoBack}>
+      ⬅️ {i18n.t('backButton')}
+    </button>
   </div>
 {/if}
 

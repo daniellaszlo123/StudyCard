@@ -46,6 +46,7 @@
   "keyboardTip": "💡 Tipp: Használd a Bal/Jobb Nyilakat vagy az A/D billentyűket a lapozáshoz, és a Szóközt vagy az Entert a kártya megfordításához.",
   "questionBanksHeader": "Kérdésbankok",
   "noBanks": "Nincsenek elérhető kérdésbankok. Importálj egy CSV-t vagy hozz létre egy újat a gyakorláshoz!",
+  "emptyBank": "Ez a kérdésbank üres. Adj hozzá néhány kérdést feljebb a gyakorláshoz!",
   "createNewBank": "Új kérdésbank létrehozása",
   "bankNamePlaceholder": "Kérdésbank neve...",
   "importBankCsv": "Kérdésbank importálása CSV / TXT-ből",

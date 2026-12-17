@@ -46,6 +46,7 @@
   "keyboardTip": "💡 Tip: Use Left/Right Arrow keys or A/D to browse, and Space or Enter key to flip the card.",
   "questionBanksHeader": "Question Banks",
   "noBanks": "No question banks available. Import a CSV or create a new one to start studying!",
+  "emptyBank": "This question bank is empty. Add some questions above to start practicing!",
   "createNewBank": "Create New Question Bank",
   "bankNamePlaceholder": "Enter bank name...",
   "importBankCsv": "Import Question Bank from CSV / TXT",

@@ -130,13 +130,7 @@
 
   function handleDeleteQuestion(qId: string) {
     if (!bank) return;
-    const updatedQuestions = bank.questions.filter(q => q.id !== qId);
-    bankStore.updateBank({
-      ...bank,
-      questions: updatedQuestions
-    });
-    // Remove stats
-    delete bankStore.stats[qId];
+    bankStore.deleteQuestion(bank.id, qId);
     toastStore.show(i18n.t('delete'), 'success');
   }
 
@@ -149,14 +143,17 @@
   }
 
   // Exam Setup Options
-  let examSize = $state(bank ? Math.min(10, bank.questions.length) : 5);
+  let examSize = $state(10);
   let examMode = $state<BankExamMode>('random');
   let shuffleAnswers = $state(false);
 
   // Clamp exam size dynamically if questions length changes
   $effect(() => {
-    if (bank) {
-      examSize = Math.max(1, Math.min(examSize, bank.questions.length));
+    if (bank && bank.questions.length > 0 && Number.isFinite(examSize)) {
+      const clamped = Math.max(1, Math.min(examSize, bank.questions.length));
+      if (clamped !== examSize) {
+        examSize = clamped;
+      }
     }
   });
 
@@ -169,8 +166,20 @@
     });
   });
 
+  // Reset mode if difficult questions were cleared
+  $effect(() => {
+    if (examMode === 'difficult' && !hasDifficultQuestions()) {
+      examMode = 'random';
+    }
+  });
+
   function startQuiz() {
-    onStartExam(examSize, examMode, shuffleAnswers);
+    if (!bank || bank.questions.length === 0) return;
+    const safeSize = Number.isFinite(examSize) && examSize >= 1
+      ? Math.min(Math.floor(examSize), bank.questions.length)
+      : Math.min(10, bank.questions.length);
+    examSize = safeSize;
+    onStartExam(safeSize, examMode, shuffleAnswers);
   }
 </script>
 
@@ -343,7 +352,7 @@
     {#if bank.questions.length === 0}
       <div class="empty-state" style="margin-top: 24px;">
         <div class="empty-state-icon">📭</div>
-        <p>{i18n.t('noBanks')}</p>
+        <p>{i18n.t('emptyBank')}</p>
       </div>
     {:else}
       <div class="cards-list" style="margin-top: 24px;">
@@ -363,7 +372,7 @@
                 {#each q.choices as choice, idx}
                   <span
                     style="display: inline-block; padding: 2px 6px; margin: 2px; border-radius: 4px; background: var(--bg-tertiary);"
-                    class:correct-choice={choice === q.correctAnswer}
+                    class:correct-choice={choice.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase()}
                   >
                     {idx + 1}. {choice}
                   </span>
@@ -399,6 +408,14 @@
         {/each}
       </div>
     {/if}
+  </div>
+{:else}
+  <div class="empty-state" style="margin-top: 24px;">
+    <div class="empty-state-icon">📭</div>
+    <p>{i18n.t('noBanks')}</p>
+    <button class="btn btn-secondary" style="margin-top: 16px;" onclick={onGoBack}>
+      ⬅️ {i18n.t('backButton')}
+    </button>
   </div>
 {/if}
 

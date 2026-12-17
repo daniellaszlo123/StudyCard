@@ -98,9 +98,25 @@ function loadBanks(): QuestionBank[] {
 let changeListener: (() => void) | null = null;
 let isCloudState = $state(false);
 
-function saveBanks(data: QuestionBank[]) {
-  if (typeof localStorage !== 'undefined' && !isCloudState) {
+const DEFAULT_BANK_IDS = new Set(DEFAULT_BANKS.map(b => b.id));
+const LOCAL_EDITS_KEY = 'studycard_banks_dirty';
+
+function persistBanks(data: QuestionBank[]) {
+  if (typeof localStorage !== 'undefined') {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+}
+
+function persistStats(data: QuestionBankStats) {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem(STATS_KEY, JSON.stringify(data));
+  }
+}
+
+function saveBanks(data: QuestionBank[]) {
+  persistBanks(data);
+  if (typeof localStorage !== 'undefined' && !isCloudState) {
+    localStorage.setItem(LOCAL_EDITS_KEY, '1');
   }
   if (changeListener) changeListener();
 }
@@ -118,8 +134,9 @@ function loadStats(): QuestionBankStats {
 }
 
 function saveStats(data: QuestionBankStats) {
+  persistStats(data);
   if (typeof localStorage !== 'undefined' && !isCloudState) {
-    localStorage.setItem(STATS_KEY, JSON.stringify(data));
+    localStorage.setItem(LOCAL_EDITS_KEY, '1');
   }
   if (changeListener) changeListener();
 }
@@ -142,6 +159,19 @@ export const bankStore = {
 
   get stats() {
     return statsState;
+  },
+
+  hasLocalEdits(): boolean {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(LOCAL_EDITS_KEY) === '1') {
+      return true;
+    }
+    return banksState.some(b => !DEFAULT_BANK_IDS.has(b.id)) || Object.keys(statsState).length > 0;
+  },
+
+  clearLocalEdits() {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(LOCAL_EDITS_KEY);
+    }
   },
 
   createBank(name: string, questions: Question[] = []): QuestionBank {
@@ -171,9 +201,22 @@ export const bankStore = {
       for (const q of bank.questions) {
         delete statsState[q.id];
       }
-      saveStats(statsState);
+      persistStats(statsState);
     }
     banksState = banksState.filter(b => b.id !== id);
+    saveBanks(banksState);
+  },
+
+  deleteQuestion(bankId: string, questionId: string) {
+    const index = banksState.findIndex(b => b.id === bankId);
+    if (index === -1) return;
+    const bank = banksState[index];
+    banksState[index] = {
+      ...bank,
+      questions: bank.questions.filter(q => q.id !== questionId)
+    };
+    delete statsState[questionId];
+    persistStats(statsState);
     saveBanks(banksState);
   },
 
@@ -209,18 +252,17 @@ export const bankStore = {
   setBanksAndStats(newBanks: QuestionBank[], newStats: QuestionBankStats) {
     banksState = newBanks;
     statsState = newStats;
-    if (typeof localStorage !== 'undefined' && !isCloudState) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(banksState));
-      localStorage.setItem(STATS_KEY, JSON.stringify(statsState));
-    }
+    persistBanks(banksState);
+    persistStats(statsState);
   },
 
   resetBanks() {
-    banksState = [...DEFAULT_BANKS];
+    banksState = DEFAULT_BANKS.map(b => ({ ...b, questions: b.questions.map(q => ({ ...q, choices: [...q.choices] })) }));
     statsState = {};
-    if (typeof localStorage !== 'undefined' && !isCloudState) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(banksState));
-      localStorage.setItem(STATS_KEY, JSON.stringify(statsState));
+    persistBanks(banksState);
+    persistStats(statsState);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(LOCAL_EDITS_KEY);
     }
   }
 };

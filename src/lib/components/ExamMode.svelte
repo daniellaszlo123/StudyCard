@@ -31,10 +31,14 @@
   let incorrectCards = $derived(examCards.filter(c => answers[c.id] === false));
 
   function startExam() {
-    if (!deck) return;
+    if (!deck || deck.cards.length === 0) return;
     
-    // Clamp requested size
-    const count = Math.max(1, Math.min(totalCardsRequested, deck.cards.length));
+    // Clamp requested size safely even if input was cleared
+    const requested = Number.isFinite(totalCardsRequested) && totalCardsRequested >= 1
+      ? Math.floor(totalCardsRequested)
+      : Math.min(10, deck.cards.length);
+    const count = Math.max(1, Math.min(requested, deck.cards.length));
+    totalCardsRequested = count;
     
     // Shuffle and pick subset
     const shuffled = [...deck.cards];
@@ -220,5 +224,13 @@
         </div>
       </div>
     {/if}
+  </div>
+{:else}
+  <div class="empty-state" style="margin-top: 24px;">
+    <div class="empty-state-icon">📭</div>
+    <p>{i18n.t('emptyDeck')}</p>
+    <button class="btn btn-secondary" style="margin-top: 16px;" onclick={onGoBack}>
+      ⬅️ {i18n.t('backButton')}
+    </button>
   </div>
 {/if}

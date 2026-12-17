@@ -260,4 +260,12 @@
       </div>
     {/if}
   </div>
+{:else}
+  <div class="empty-state" style="margin-top: 24px;">
+    <div class="empty-state-icon">📭</div>
+    <p>{i18n.t('noDecks')}</p>
+    <button class="btn btn-secondary" style="margin-top: 16px;" onclick={onGoBack}>
+      ⬅️ {i18n.t('backButton')}
+    </button>
+  </div>
 {/if}

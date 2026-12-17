@@ -52,9 +52,19 @@ function loadDecks(): Deck[] {
 let changeListener: (() => void) | null = null;
 let isCloudState = $state(false);
 
-function saveDecks(data: Deck[]) {
-  if (typeof localStorage !== 'undefined' && !isCloudState) {
+const DEFAULT_DECK_IDS = new Set(DEFAULT_DECKS.map(d => d.id));
+const LOCAL_EDITS_KEY = 'studycard_decks_dirty';
+
+function persistDecks(data: Deck[]) {
+  if (typeof localStorage !== 'undefined') {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+}
+
+function saveDecks(data: Deck[]) {
+  persistDecks(data);
+  if (typeof localStorage !== 'undefined' && !isCloudState) {
+    localStorage.setItem(LOCAL_EDITS_KEY, '1');
   }
   if (changeListener) changeListener();
 }
@@ -72,6 +82,19 @@ export const deckStore = {
 
   get decks() {
     return decksState;
+  },
+
+  hasLocalEdits(): boolean {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(LOCAL_EDITS_KEY) === '1') {
+      return true;
+    }
+    return decksState.some(d => !DEFAULT_DECK_IDS.has(d.id));
+  },
+
+  clearLocalEdits() {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(LOCAL_EDITS_KEY);
+    }
   },
   
   createDeck(name: string, cards: Card[] = []): Deck {
@@ -120,11 +143,14 @@ export const deckStore = {
 
   setDecks(newDecks: Deck[]) {
     decksState = newDecks;
-    saveDecks(decksState);
+    persistDecks(decksState);
   },
 
   resetDecks() {
-    decksState = [...DEFAULT_DECKS];
-    saveDecks(decksState);
+    decksState = DEFAULT_DECKS.map(d => ({ ...d, cards: [...d.cards] }));
+    persistDecks(decksState);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(LOCAL_EDITS_KEY);
+    }
   }
 };

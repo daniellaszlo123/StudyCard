@@ -146,7 +146,7 @@
   {#if toastStore.message}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div class="toast toast-{toastStore.type}" onclick={() => toastStore.dismiss()}>
+    <div class="toast toast-{toastStore.type}" role="alert" onclick={() => toastStore.dismiss()}>
       {toastStore.message}
     </div>
   {/if}

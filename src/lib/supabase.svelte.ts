@@ -14,23 +14,36 @@ let userState = $state<any>(null);
 let loadingState = $state<boolean>(true);
 let syncLoadingState = $state<boolean>(false);
 let autoSyncState = $state<boolean>(true);
-let lastSyncedState = $state<string>(localStorage.getItem('studycard_lastsynced') || '');
+let lastSyncedState = $state<string>(
+  typeof localStorage !== 'undefined' ? localStorage.getItem('studycard_lastsynced') || '' : ''
+);
+
+// Serialize all sync operations so concurrent calls can never overwrite newer state
+let syncChain: Promise<void> = Promise.resolve();
+let isApplyingRemote = false;
+let hasInitializedSession = false;
+let isAuthActionInFlight = false;
+
+function enqueueSync<T>(task: () => Promise<T>): Promise<T> {
+  const result = syncChain.then(task, task);
+  syncChain = result.then(
+    () => undefined,
+    () => undefined
+  );
+  return result;
+}
+
+function updateLastSynced() {
+  lastSyncedState = new Date().toLocaleString();
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem('studycard_lastsynced', lastSyncedState);
+  }
+}
 
 if (supabase) {
-  let hasMerged = false;
-
-  // Recover session
-  supabase.auth.getSession().then(({ data: { session } }) => {
-    userState = session?.user || null;
-    loadingState = false;
-
-    const hasUser = !!session?.user;
-    deckStore.isCloud = hasUser;
-    bankStore.isCloud = hasUser;
-  });
-
-  // Listen to auth changes
+  // Listen to auth changes (supabase-js v2 emits INITIAL_SESSION immediately on subscribe)
   supabase.auth.onAuthStateChange((event, session) => {
+    const prevUserId = userState?.id || null;
     userState = session?.user || null;
     loadingState = false;
 
@@ -38,12 +51,19 @@ if (supabase) {
     deckStore.isCloud = hasUser;
     bankStore.isCloud = hasUser;
 
-    if (hasUser && !hasMerged) {
-      hasMerged = true;
-      syncMerge(true);
-    }
     if (!hasUser) {
-      hasMerged = false;
+      hasInitializedSession = false;
+      return;
+    }
+
+    if (event === 'INITIAL_SESSION' && !hasInitializedSession) {
+      hasInitializedSession = true;
+      // Already logged in on app startup: pull authoritative cloud state without resurrecting defaults
+      enqueueSync(() => pullInternal(true, true));
+    } else if (event === 'SIGNED_IN' && !isAuthActionInFlight && prevUserId !== session.user.id) {
+      hasInitializedSession = true;
+      // Newly signed in outside explicit signIn/signUp: merge any offline guest edits with cloud data
+      enqueueSync(() => syncMergeInternal(true, false));
     }
   });
 } else {
@@ -61,18 +81,29 @@ export function getUsername(email: string | undefined): string {
   return email.split('@')[0];
 }
 
-async function triggerAutoSync() {
-  if (isConfigured && autoSyncState && userState && supabase) {
-    await supabase
+function triggerAutoSync() {
+  if (isApplyingRemote || !isConfigured || !autoSyncState || !userState || !supabase) return;
+  const userId = userState.id;
+
+  enqueueSync(async () => {
+    if (!supabase || !userState || userState.id !== userId) return;
+    const { error } = await supabase
       .from('studycard_sync')
       .upsert({
-        user_id: userState.id,
+        user_id: userId,
         decks: deckStore.decks,
         banks: bankStore.banks,
         stats: bankStore.stats,
         updated_at: new Date().toISOString()
       });
-  }
+
+    if (error) {
+      console.error('Auto-sync failed:', error);
+      toastStore.show(i18n.t('syncFailed') + ': ' + error.message, 'error');
+    } else {
+      updateLastSynced();
+    }
+  });
 }
 
 // Register store listeners for auto sync
@@ -100,7 +131,7 @@ export const supabaseService = {
     return true;
   },
 
-  set autoSync(value: boolean) {
+  set autoSync(_value: boolean) {
     // Sync is always automatic and cannot be disabled
   },
 
@@ -111,104 +142,106 @@ export const supabaseService = {
   async signUp(username: string, password: string) {
     if (!isConfigured || !supabase) return { error: "Database not configured" };
     loadingState = true;
-    const email = toEmail(username);
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password
-    });
-    loadingState = false;
-    if (error) return { error: error.message };
-    return { success: true };
+    isAuthActionInFlight = true;
+    try {
+      const email = toEmail(username);
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password
+      });
+      if (error) {
+        return { error: error.message };
+      }
+
+      // If auto-confirm didn't immediately return a session, sign in explicitly
+      if (!data.session) {
+        const signInRes = await supabase.auth.signInWithPassword({ email, password });
+        if (signInRes.error) {
+          return { error: signInRes.error.message };
+        }
+        userState = signInRes.data.user;
+      } else {
+        userState = data.user;
+      }
+
+      deckStore.isCloud = true;
+      bankStore.isCloud = true;
+      hasInitializedSession = true;
+    } finally {
+      isAuthActionInFlight = false;
+      loadingState = false;
+    }
+
+    const ok = await enqueueSync(() => syncMergeInternal(true, false));
+    return { success: true, synced: ok };
   },
 
   async signIn(username: string, password: string) {
     if (!isConfigured || !supabase) return { error: "Database not configured" };
     loadingState = true;
-    const email = toEmail(username);
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password
-    });
-    loadingState = false;
-    if (error) return { error: error.message };
-    return { success: true };
+    isAuthActionInFlight = true;
+    try {
+      const email = toEmail(username);
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password
+      });
+      if (error) {
+        return { error: error.message };
+      }
+
+      userState = data.user;
+      deckStore.isCloud = true;
+      bankStore.isCloud = true;
+      hasInitializedSession = true;
+    } finally {
+      isAuthActionInFlight = false;
+      loadingState = false;
+    }
+
+    const ok = await enqueueSync(() => syncMergeInternal(true, false));
+    return { success: true, synced: ok };
   },
 
   async signOut() {
     if (!supabase) return;
     loadingState = true;
+    // Wait for any pending auto-sync writes before signing out
+    await syncChain;
     await supabase.auth.signOut();
-    userState = null;
-    
-    // Reset cloud status so resetDecks/resetBanks write to localStorage
-    deckStore.isCloud = false;
-    bankStore.isCloud = false;
-    
-    // Clear user data on log out (resets to defaults)
-    deckStore.resetDecks();
-    bankStore.resetBanks();
-    
-    localStorage.removeItem('studycard_lastsynced');
-    lastSyncedState = '';
-    loadingState = false;
-    toastStore.show(i18n.t('save'), 'success'); // Just generic action confirm
+
+    isApplyingRemote = true;
+    try {
+      userState = null;
+      hasInitializedSession = false;
+
+      // Reset cloud status and restore clean default data locally
+      deckStore.isCloud = false;
+      bankStore.isCloud = false;
+      deckStore.resetDecks();
+      bankStore.resetBanks();
+
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('studycard_lastsynced');
+      }
+      lastSyncedState = '';
+    } finally {
+      isApplyingRemote = false;
+      loadingState = false;
+    }
+    toastStore.show(i18n.t('logout'), 'success');
   },
 
   async push() {
-    if (!isConfigured || !supabase || !userState) return;
-    syncLoadingState = true;
-
-    const { error } = await supabase
-      .from('studycard_sync')
-      .upsert({
-        user_id: userState.id,
-        decks: deckStore.decks,
-        banks: bankStore.banks,
-        stats: bankStore.stats,
-        updated_at: new Date().toISOString()
-      });
-
-    syncLoadingState = false;
-    if (error) {
-      toastStore.show(i18n.t('syncFailed') + ': ' + error.message, 'error');
-    } else {
-      lastSyncedState = new Date().toLocaleString();
-      localStorage.setItem('studycard_lastsynced', lastSyncedState);
-      toastStore.show(i18n.t('syncSuccess'), 'success');
-    }
+    return enqueueSync(() => pushInternal(false));
   },
 
   async pull() {
-    if (!isConfigured || !supabase || !userState) return;
-    syncLoadingState = true;
-
-    const { data, error } = await supabase
-      .from('studycard_sync')
-      .select('decks, banks, stats')
-      .eq('user_id', userState.id)
-      .single();
-
-    syncLoadingState = false;
-    if (error) {
-      if (error.code === 'PGRST116') {
-        toastStore.show(i18n.t('noCloudData') || 'No remote data found', 'error');
-        return;
-      }
-      toastStore.show(i18n.t('syncFailed') + ': ' + error.message, 'error');
-      return;
-    }
-
-    if (data) {
-      deckStore.setDecks(data.decks || []);
-      bankStore.setBanksAndStats(data.banks || [], data.stats || {});
-      lastSyncedState = new Date().toLocaleString();
-      localStorage.setItem('studycard_lastsynced', lastSyncedState);
-      toastStore.show(i18n.t('syncSuccess'), 'success');
-    }
+    return enqueueSync(() => pullInternal(false, false));
   },
 
   async merge(silent = false) {
-    await syncMerge(silent);
+    return enqueueSync(() => syncMergeInternal(silent, true));
   }
 };
 
@@ -256,9 +289,10 @@ function mergeStats(local: QuestionBankStats, remote: QuestionBankStats): Questi
   const merged = { ...remote };
   for (const [qId, lStats] of Object.entries(local)) {
     if (merged[qId]) {
+      // Use max so repeated syncs are idempotent and never double counts
       merged[qId] = {
-        correctCount: (merged[qId].correctCount || 0) + (lStats.correctCount || 0),
-        wrongCount: (merged[qId].wrongCount || 0) + (lStats.wrongCount || 0)
+        correctCount: Math.max(merged[qId].correctCount || 0, lStats.correctCount || 0),
+        wrongCount: Math.max(merged[qId].wrongCount || 0, lStats.wrongCount || 0)
       };
     } else {
       merged[qId] = { ...lStats };
@@ -267,8 +301,90 @@ function mergeStats(local: QuestionBankStats, remote: QuestionBankStats): Questi
   return merged;
 }
 
-async function syncMerge(silent = false) {
-  if (!isConfigured || !supabase || !userState) return;
+async function pushInternal(silent = false): Promise<boolean> {
+  if (!isConfigured || !supabase || !userState) return false;
+  if (!silent) syncLoadingState = true;
+
+  const { error } = await supabase
+    .from('studycard_sync')
+    .upsert({
+      user_id: userState.id,
+      decks: deckStore.decks,
+      banks: bankStore.banks,
+      stats: bankStore.stats,
+      updated_at: new Date().toISOString()
+    });
+
+  if (!silent) syncLoadingState = false;
+  if (error) {
+    if (!silent) {
+      toastStore.show(i18n.t('syncFailed') + ': ' + error.message, 'error');
+    }
+    return false;
+  }
+
+  deckStore.clearLocalEdits();
+  bankStore.clearLocalEdits();
+  updateLastSynced();
+  if (!silent) {
+    toastStore.show(i18n.t('syncSuccess'), 'success');
+  }
+  return true;
+}
+
+async function pullInternal(silent = false, createIfMissing = false): Promise<boolean> {
+  if (!isConfigured || !supabase || !userState) return false;
+  if (!silent) syncLoadingState = true;
+
+  const { data, error } = await supabase
+    .from('studycard_sync')
+    .select('decks, banks, stats')
+    .eq('user_id', userState.id)
+    .single();
+
+  if (error) {
+    if (error.code === 'PGRST116') {
+      if (createIfMissing) {
+        if (!silent) syncLoadingState = false;
+        return pushInternal(silent);
+      }
+      if (!silent) {
+        syncLoadingState = false;
+        toastStore.show(i18n.t('noCloudData') || 'No remote data found', 'error');
+      }
+      return false;
+    }
+    if (!silent) {
+      syncLoadingState = false;
+      toastStore.show(i18n.t('syncFailed') + ': ' + error.message, 'error');
+    }
+    return false;
+  }
+
+  if (data) {
+    isApplyingRemote = true;
+    try {
+      deckStore.setDecks(data.decks || []);
+      bankStore.setBanksAndStats(data.banks || [], data.stats || {});
+      deckStore.clearLocalEdits();
+      bankStore.clearLocalEdits();
+    } finally {
+      isApplyingRemote = false;
+    }
+    updateLastSynced();
+    if (!silent) {
+      syncLoadingState = false;
+      toastStore.show(i18n.t('syncSuccess'), 'success');
+    }
+    return true;
+  }
+
+  if (!silent) syncLoadingState = false;
+  return false;
+}
+
+async function syncMergeInternal(silent = false, forceMerge = false): Promise<boolean> {
+  if (!isConfigured || !supabase || !userState) return false;
   if (!silent) syncLoadingState = true;
 
   const { data, error } = await supabase
@@ -282,70 +398,79 @@ async function syncMerge(silent = false) {
       syncLoadingState = false;
       toastStore.show(i18n.t('syncFailed') + ': ' + error.message, 'error');
     }
-    return;
+    return false;
   }
 
-  // Get current local in-memory data before marking as cloud (so we merge what was loaded)
   const localDecks = deckStore.decks;
   const localBanks = bankStore.banks;
   const localStats = bankStore.stats;
+  const hasGuestEdits = deckStore.hasLocalEdits() || bankStore.hasLocalEdits();
 
-  let finalDecks: any[] = [];
-  let finalBanks: any[] = [];
-  let finalStats: Record<string, any> = {};
+  let finalDecks: Deck[] = [];
+  let finalBanks: QuestionBank[] = [];
+  let finalStats: QuestionBankStats = {};
+  let needsUpsert = true;
 
   if (error && error.code === 'PGRST116') {
-    // New user, no cloud data. Merge local data with empty cloud.
-    finalDecks = mergeDecks(localDecks, []);
-    finalBanks = mergeBanks(localBanks, []);
-    finalStats = mergeStats(localStats, {});
+    // New user with no cloud row yet: upload current local data
+    finalDecks = localDecks;
+    finalBanks = localBanks;
+    finalStats = localStats;
   } else if (data) {
-    // Existing user. Merge local data with remote data.
-    const remoteDecks = data.decks || [];
-    const remoteBanks = data.banks || [];
-    const remoteStats = data.stats || {};
-    
-    finalDecks = mergeDecks(localDecks, remoteDecks);
-    finalBanks = mergeBanks(localBanks, remoteBanks);
-    finalStats = mergeStats(localStats, remoteStats);
-  }
+    const remoteDecks: Deck[] = data.decks || [];
+    const remoteBanks: QuestionBank[] = data.banks || [];
+    const remoteStats: QuestionBankStats = data.stats || {};
 
-  // Push merged data to database
-  const { error: upsertError } = await supabase
-    .from('studycard_sync')
-    .upsert({
-      user_id: userState.id,
-      decks: finalDecks,
-      banks: finalBanks,
-      stats: finalStats,
-      updated_at: new Date().toISOString()
-    });
-
-  if (upsertError) {
-    if (!silent) {
-      syncLoadingState = false;
-      toastStore.show(i18n.t('syncFailed') + ': ' + upsertError.message, 'error');
+    if (!forceMerge && !hasGuestEdits) {
+      // Fresh login with untouched defaults: take authoritative cloud data directly
+      // without resurrecting sample decks/banks the user may have deleted
+      finalDecks = remoteDecks;
+      finalBanks = remoteBanks;
+      finalStats = remoteStats;
+      needsUpsert = false;
+    } else {
+      finalDecks = mergeDecks(localDecks, remoteDecks);
+      finalBanks = mergeBanks(localBanks, remoteBanks);
+      finalStats = mergeStats(localStats, remoteStats);
     }
-    return;
   }
 
-  // Clear local storage keys since we're now synced to DB
-  if (typeof localStorage !== 'undefined') {
-    localStorage.removeItem('studycard_decks');
-    localStorage.removeItem('studycard_banks');
-    localStorage.removeItem('studycard_bank_stats');
+  if (needsUpsert) {
+    const { error: upsertError } = await supabase
+      .from('studycard_sync')
+      .upsert({
+        user_id: userState.id,
+        decks: finalDecks,
+        banks: finalBanks,
+        stats: finalStats,
+        updated_at: new Date().toISOString()
+      });
+
+    if (upsertError) {
+      if (!silent) {
+        syncLoadingState = false;
+        toastStore.show(i18n.t('syncFailed') + ': ' + upsertError.message, 'error');
+      }
+      return false;
+    }
   }
 
-  // Update local stores
-  deckStore.setDecks(finalDecks);
-  bankStore.setBanksAndStats(finalBanks, finalStats);
+  // Update both local stores atomically without triggering auto-sync
+  isApplyingRemote = true;
+  try {
+    deckStore.setDecks(finalDecks);
+    bankStore.setBanksAndStats(finalBanks, finalStats);
+    deckStore.clearLocalEdits();
+    bankStore.clearLocalEdits();
+  } finally {
+    isApplyingRemote = false;
+  }
 
-  // Set last synced timestamp
-  lastSyncedState = new Date().toLocaleString();
-  localStorage.setItem('studycard_lastsynced', lastSyncedState);
+  updateLastSynced();
 
   if (!silent) {
     syncLoadingState = false;
     toastStore.show(i18n.t('syncSuccess'), 'success');
   }
+  return true;
 }
